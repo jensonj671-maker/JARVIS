@@ -15,6 +15,10 @@ import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.widget.*;
 import java.io.*;
 import java.net.*;
@@ -35,16 +39,38 @@ public class MainActivity extends Activity {
         tamil = prefs.getBoolean("tamil", false);
         tts = new TextToSpeech(this, status -> { });
 
+        if (getActionBar() != null) getActionBar().hide();
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setGravity(Gravity.CENTER_HORIZONTAL);
-        page.setPadding(48, 48, 48, 48);
+        page.setPadding(dp(24), dp(32), dp(24), dp(24));
 
-        Button talk = button(page, "TALK");
-        talk.setTextSize(32);
+        TextView title = new TextView(this);
+        title.setText("J.A.R.V.I.S");
+        title.setTextSize(32);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setLetterSpacing(0.2f);
+        title.setTextColor(BLUE);
+        title.setGravity(Gravity.CENTER);
+        title.setShadowLayer(24, 0, 0, BLUE);
+        page.addView(title, space(-1, -2, 0));
+
+        Button talk = button(page, "TALK", 210, 210, 40);
+        talk.setTextSize(30);
+        GradientDrawable core = new GradientDrawable();
+        core.setShape(GradientDrawable.OVAL);
+        core.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        core.setGradientRadius(dp(105));
+        core.setColors(new int[]{Color.parseColor("#0A84C6"), Color.parseColor("#062A45")});
+        core.setStroke(dp(6), BLUE);
+        talk.setBackground(core);
+        talk.setElevation(dp(12));
         talk.setOnClickListener(v -> listen());
 
-        Button lang = button(page, tamil ? "தமிழ்" : "English");
+        Button lang = button(page, tamil ? "தமிழ்" : "English", 160, 48, 32);
         lang.setOnClickListener(v -> {
             tamil = !tamil;
             prefs.edit().putBoolean("tamil", tamil).apply();
@@ -52,22 +78,41 @@ public class MainActivity extends Activity {
         });
 
         log = new TextView(this);
-        log.setTextSize(20);
+        log.setTextSize(18);
+        log.setTextColor(Color.WHITE);
+        log.setGravity(Gravity.CENTER);
+        log.setPadding(dp(20), dp(20), dp(20), dp(20));
+        log.setBackground(box(20));
         log.setText("Tap TALK. Say: call Amma, open YouTube, or ask anything.");
-        page.addView(log);
+        page.addView(log, space(-1, -2, 24));
 
+        LinearLayout settings = new LinearLayout(this);
+        settings.setOrientation(LinearLayout.VERTICAL);
+        settings.setGravity(Gravity.CENTER_HORIZONTAL);
         EditText key = new EditText(this);
         key.setHint("Gemini API key (for questions)");
+        key.setHintTextColor(Color.GRAY);
+        key.setTextColor(Color.WHITE);
         key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         key.setText(prefs.getString("key", ""));
-        page.addView(key);
-        Button save = button(page, "Save key");
+        settings.addView(key, space(-1, -2, 8));
+        Button save = button(settings, "Save key", 160, 48, 8);
         save.setOnClickListener(v -> {
             prefs.edit().putString("key", key.getText().toString().trim()).apply();
             say("Saved");
+            settings.setVisibility(View.GONE);
         });
+        settings.setVisibility(prefs.getString("key", "").isEmpty() ? View.VISIBLE : View.GONE);
+
+        Button gear = button(page, "⚙ Settings", 160, 48, 24);
+        gear.setOnClickListener(v -> settings.setVisibility(
+                settings.getVisibility() == View.GONE ? View.VISIBLE : View.GONE));
+        page.addView(settings, space(-1, -2, 8));
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(BG);
+        scroll.setFillViewport(true);
+        scroll.setFitsSystemWindows(true);
         scroll.addView(page);
         setContentView(scroll);
 
@@ -75,10 +120,34 @@ public class MainActivity extends Activity {
                 Manifest.permission.READ_CONTACTS}, 1);
     }
 
-    private Button button(LinearLayout page, String text) {
+    private static final int BG = Color.parseColor("#050B14");
+    private static final int BLUE = Color.parseColor("#33D6FF");
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout.LayoutParams space(int width, int height, int top) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(width, height);
+        p.topMargin = dp(top);
+        return p;
+    }
+
+    private GradientDrawable box(int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(Color.parseColor("#0D1B2E"));
+        d.setCornerRadius(dp(radius));
+        d.setStroke(dp(1), BLUE);
+        return d;
+    }
+
+    private Button button(LinearLayout page, String text, int width, int height, int top) {
         Button b = new Button(this);
         b.setText(text);
-        page.addView(b);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setBackground(box(24));
+        page.addView(b, space(dp(width), dp(height), top));
         return b;
     }
 
@@ -212,16 +281,23 @@ public class MainActivity extends Activity {
                                 "You are Jarvis, a friendly voice assistant. Answer in " + language
                                         + " in 1 to 3 short plain sentences.")))
                         .put("contents", contents);
-                HttpURLConnection c = (HttpURLConnection) new URL(
-                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent")
-                        .openConnection();
-                c.setConnectTimeout(15000);
-                c.setReadTimeout(30000);
-                c.setDoOutput(true);
-                c.setRequestProperty("Content-Type", "application/json");
-                c.setRequestProperty("x-goog-api-key", key);
-                try (OutputStream out = c.getOutputStream()) {
-                    out.write(body.toString().getBytes("UTF-8"));
+                HttpURLConnection c;
+                int tries = 0;
+                while (true) {
+                    c = (HttpURLConnection) new URL(
+                            "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent")
+                            .openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(30000);
+                    c.setDoOutput(true);
+                    c.setRequestProperty("Content-Type", "application/json");
+                    c.setRequestProperty("x-goog-api-key", key);
+                    try (OutputStream out = c.getOutputStream()) {
+                        out.write(body.toString().getBytes("UTF-8"));
+                    }
+                    if (c.getResponseCode() != 503 || ++tries == 3) break;
+                    c.disconnect();
+                    Thread.sleep(2000);
                 }
                 if (c.getResponseCode() != 200) throw new IOException("error " + c.getResponseCode());
                 StringBuilder text = new StringBuilder();
